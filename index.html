@@ -64,13 +64,13 @@
   }
   select { flex: 1.4; }
 
-  .move { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+  .move { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
   .move input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--control); flex: none; }
-  .move .say { width: 60px; flex: none; font-weight: 700; }
-  .move .role { flex: none; padding: 8px 2px; }
+  .move .say { width: 52px; flex: none; font-weight: 700; }
+  .move .role, .move .freq { flex: none; padding: 8px 2px; }
   .combo .dir { font-size: .6em; opacity: .55; margin-left: .15em; }
   .move .desc { flex: 1; }
-  .move button { padding: 6px 10px; flex: none; color: var(--muted); }
+  .move button { padding: 6px 9px; flex: none; color: var(--muted); }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
   .actions { display: flex; gap: 8px; margin-top: 10px; }
   .actions button { flex: 1; }
@@ -125,22 +125,30 @@
 <script>
 (() => {
   const DEFAULT_MOVES = [
-    { say: '1', desc: 'Jab', role: 'L', on: true },
-    { say: '2', desc: 'Straight', role: 'R', on: true },
-    { say: '3', desc: 'Left hook', role: 'L', on: true },
-    { say: '4', desc: 'Right hook', role: 'R', on: true },
-    { say: '5', desc: 'Left uppercut', role: 'L', on: true },
-    { say: '6', desc: 'Right uppercut', role: 'R', on: true },
-    { say: '8', desc: 'Body left', role: 'L', on: true },
-    { say: '9', desc: 'Body right', role: 'R', on: true },
-    { say: 'slip', desc: 'Slip to the side of the previous punch', role: 'slip', on: true },
-    { say: 'roll', desc: 'Roll, from the side of the previous punch', role: 'slip', on: true },
-    { say: 'out', desc: 'Jump back and in again', role: 'def', on: true },
+    { say: '1', desc: 'Jab', role: 'L', weight: 5, on: true },
+    { say: '2', desc: 'Straight', role: 'R', weight: 4, on: true },
+    { say: '3', desc: 'Left hook', role: 'L', weight: 3, on: true },
+    { say: '4', desc: 'Right hook', role: 'R', weight: 3, on: true },
+    { say: '5', desc: 'Left uppercut', role: 'L', weight: 2, on: true },
+    { say: '6', desc: 'Right uppercut', role: 'R', weight: 2, on: true },
+    { say: '8', desc: 'Body left', role: 'L', weight: 1, on: true },
+    { say: '9', desc: 'Body right', role: 'R', weight: 1, on: true },
+    { say: 'slip', desc: 'Slip to the side of the previous punch', role: 'slip', weight: 3, on: true },
+    { say: 'roll', desc: 'Roll, from the side of the previous punch', role: 'slip', weight: 2, on: true },
+    { say: 'out', desc: 'Jump back and in again', role: 'def', weight: 1, on: true },
   ];
   // role: L / R = punch with that hand, slip = slip or roll (takes the side
   // of the punch before it), def = other defensive move.
   const ROLES = [['L', 'Left'], ['R', 'Right'], ['slip', 'Slip/roll'], ['def', 'Def.']];
+  const WEIGHTS = [[1, '1×'], [2, '2×'], [3, '3×'], [4, '4×'], [5, '5×']];
   const isPunch = m => m.role === 'L' || m.role === 'R';
+  const defaultWeight = say => {
+    const known = DEFAULT_MOVES.find(d => d.say === say);
+    if (known) return known.weight;
+    if (say === '7' || say === '8' || say === '9') return 1;
+    if (say === '5' || say === '6') return 2;
+    return 3;
+  };
   const DEFAULTS = {
     minLen: 2, maxLen: 4, perMove: 0.6, pause: 2,
     roundMin: 3, restSec: 60, rounds: 3, rate: 1.5, voice: '',
@@ -151,12 +159,16 @@
 
   let cfg = structuredClone(DEFAULTS);
   try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
-  // Moves saved by an older version have no role: guess it.
+  // Moves saved by an older version may lack role or weight: infer them.
   cfg.moves.forEach(m => {
-    if (m.role) return;
     const say = (m.say || '').trim().toLowerCase();
     const known = DEFAULT_MOVES.find(d => d.say === say);
-    m.role = known ? known.role : /^\d+$/.test(say) ? (say % 2 ? 'L' : 'R') : 'def';
+    if (!m.role) {
+      m.role = known ? known.role : /^\d+$/.test(say) ? (say % 2 ? 'L' : 'R') : 'def';
+    }
+    if (!(Number(m.weight) > 0)) {
+      m.weight = defaultWeight(say);
+    }
   });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} };
 
@@ -199,15 +211,21 @@
       ROLES.forEach(([v, t]) => role.append(new Option(t, v)));
       role.value = m.role;
       role.onchange = () => { m.role = role.value; save(); };
+      const freq = document.createElement('select');
+      freq.className = 'freq';
+      freq.setAttribute('aria-label', 'Frequency');
+      WEIGHTS.forEach(([v, t]) => freq.append(new Option(t, v)));
+      freq.value = String(m.weight || 3);
+      freq.onchange = () => { m.weight = Number(freq.value); save(); };
       const del = Object.assign(document.createElement('button'), { textContent: '✕' });
       del.setAttribute('aria-label', 'Remove move');
       del.onclick = () => { cfg.moves.splice(i, 1); save(); renderMoves(); };
-      row.append(on, say, desc, role, del);
+      row.append(on, say, desc, role, freq, del);
       box.append(row);
     });
   }
   renderMoves();
-  $('addMove').onclick = () => { cfg.moves.push({ say: '', desc: '', role: 'L', on: true }); save(); renderMoves(); };
+  $('addMove').onclick = () => { cfg.moves.push({ say: '', desc: '', role: 'L', weight: 3, on: true }); save(); renderMoves(); };
   $('resetMoves').onclick = () => { cfg.moves = structuredClone(DEFAULT_MOVES); save(); renderMoves(); };
 
   // ---------- voice ----------
@@ -269,6 +287,17 @@
   }
 
   // ---------- combos ----------
+  function pickWeighted(pool) {
+    let total = 0;
+    for (const m of pool) total += m.weight > 0 ? m.weight : 1;
+    let r = Math.random() * total;
+    for (const m of pool) {
+      r -= m.weight > 0 ? m.weight : 1;
+      if (r < 0) return m;
+    }
+    return pool[pool.length - 1];
+  }
+
   // Returns [{ say, role, dir }]; dir is the side of a slip or roll ('L' / 'R').
   function makeCombo() {
     const all = cfg.moves.filter(m => m.on && m.say.trim());
@@ -292,7 +321,7 @@
       if (!pool.length) pool = all;
       const fresh = pool.filter(m => !prev || m.say.trim() !== prev.say);
       if (fresh.length) pool = fresh;
-      const m = pool[Math.floor(Math.random() * pool.length)];
+      const m = pickWeighted(pool);
       out.push({
         say: m.say.trim(), role: m.role,
         dir: m.role === 'slip' && prev && isPunch(prev) ? prev.role : '',
