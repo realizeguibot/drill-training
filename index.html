@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0f" media="(prefers-color-scheme: dark)">
+<title>Drill Training</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f3; --panel: #ffffff; --line: #e6e3df; --text: #1b1917;
+    --muted: #77716a; --accent: #d93a3f; --rest: #1e7f56; --control: #3a3632;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e0e0f; --panel: #19191b; --line: #29292c; --text: #f5f5f4;
+      --muted: #9b9b9f; --accent: #ec5257; --rest: #46c98b; --control: #d6d6d8;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 18px; margin: 4px 0 12px; letter-spacing: .02em; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+
+  .stage {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 16px; text-align: center; margin-bottom: 16px;
+  }
+  .status { display: flex; justify-content: space-between; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .status .clock { color: var(--text); font-weight: 600; font-size: 20px; }
+  .combo {
+    min-height: 150px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+    gap: 8px 18px; font-weight: 800; font-size: clamp(44px, 15vw, 84px); line-height: 1.05;
+    padding: 12px 0;
+  }
+  .combo .word { font-size: .55em; }
+  .combo.idle { color: var(--muted); font-size: 20px; font-weight: 500; }
+  .stage.rest { border-color: var(--rest); }
+  .stage.rest .combo { color: var(--rest); }
+
+  button {
+    font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 14px; cursor: pointer;
+  }
+  button:active { transform: scale(.98); }
+  #start { width: 100%; padding: 18px; font-size: 20px; font-weight: 700; background: var(--accent); border-color: var(--accent); color: #fff; border-radius: 14px; }
+  #start.running { background: transparent; color: var(--accent); }
+
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-top: 16px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+  .row label { flex: 1; }
+  .row output { min-width: 56px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type=range] { flex: 1.4; accent-color: var(--control); min-width: 0; }
+  select, input[type=text] {
+    font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px; min-width: 0;
+  }
+  select { flex: 1.4; }
+
+  .move { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+  .move input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--control); flex: none; }
+  .move .say { width: 60px; flex: none; font-weight: 700; }
+  .move .role { flex: none; padding: 8px 2px; }
+  .combo .dir { font-size: .6em; opacity: .55; margin-left: .15em; }
+  .move .desc { flex: 1; }
+  .move button { padding: 6px 10px; flex: none; color: var(--muted); }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .actions button { flex: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Drill Training</h1>
+
+  <div class="stage" id="stage">
+    <div class="status">
+      <span id="roundLabel">Ready</span>
+      <span class="clock" id="clock">0:00</span>
+    </div>
+    <div class="combo idle" id="combo">Press start, listen, throw.</div>
+    <button id="start">Start</button>
+  </div>
+
+  <section>
+    <h2>Combos</h2>
+    <div class="row"><label for="minLen">Shortest combo</label><input type="range" id="minLen" min="1" max="8" step="1"><output id="minLenOut"></output></div>
+    <div class="row"><label for="maxLen">Longest combo</label><input type="range" id="maxLen" min="1" max="8" step="1"><output id="maxLenOut"></output></div>
+    <div class="row"><label for="perMove">Time per move</label><input type="range" id="perMove" min="0.2" max="1.5" step="0.1"><output id="perMoveOut"></output></div>
+    <div class="row"><label for="pause">Pause between combos</label><input type="range" id="pause" min="0" max="8" step="0.5"><output id="pauseOut"></output></div>
+  </section>
+
+  <section>
+    <h2>Rounds</h2>
+    <div class="row"><label for="roundMin">Round length</label><input type="range" id="roundMin" min="0.5" max="5" step="0.5"><output id="roundMinOut"></output></div>
+    <div class="row"><label for="restSec">Rest</label><input type="range" id="restSec" min="0" max="120" step="15"><output id="restSecOut"></output></div>
+    <div class="row"><label for="rounds">Rounds</label><input type="range" id="rounds" min="1" max="12" step="1"><output id="roundsOut"></output></div>
+  </section>
+
+  <section>
+    <h2>Voice</h2>
+    <div class="row"><label for="voice">Voice</label><select id="voice"></select></div>
+    <div class="row"><label for="rate">Speed</label><input type="range" id="rate" min="0.7" max="2" step="0.1"><output id="rateOut"></output></div>
+    <div class="actions"><button id="test">Test voice</button></div>
+  </section>
+
+  <section>
+    <h2>Moves</h2>
+    <p class="hint">Tick the moves to include. First box is what the voice says, second is a note for you. Combos start and end with a punch; a slip or roll goes to the side of the punch before it and is followed by a punch from that same side.</p>
+    <div id="moves"></div>
+    <div class="actions">
+      <button id="addMove">Add move</button>
+      <button id="resetMoves">Reset</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const DEFAULT_MOVES = [
+    { say: '1', desc: 'Jab', role: 'L', on: true },
+    { say: '2', desc: 'Straight', role: 'R', on: true },
+    { say: '3', desc: 'Left hook', role: 'L', on: true },
+    { say: '4', desc: 'Right hook', role: 'R', on: true },
+    { say: '5', desc: 'Left uppercut', role: 'L', on: true },
+    { say: '6', desc: 'Right uppercut', role: 'R', on: true },
+    { say: '8', desc: 'Body left', role: 'L', on: true },
+    { say: '9', desc: 'Body right', role: 'R', on: true },
+    { say: 'slip', desc: 'Slip to the side of the previous punch', role: 'slip', on: true },
+    { say: 'roll', desc: 'Roll, from the side of the previous punch', role: 'slip', on: true },
+    { say: 'out', desc: 'Jump back and in again', role: 'def', on: true },
+  ];
+  // role: L / R = punch with that hand, slip = slip or roll (takes the side
+  // of the punch before it), def = other defensive move.
+  const ROLES = [['L', 'Left'], ['R', 'Right'], ['slip', 'Slip/roll'], ['def', 'Def.']];
+  const isPunch = m => m.role === 'L' || m.role === 'R';
+  const DEFAULTS = {
+    minLen: 2, maxLen: 4, perMove: 0.6, pause: 2,
+    roundMin: 3, restSec: 60, rounds: 3, rate: 1.5, voice: '',
+    moves: DEFAULT_MOVES,
+  };
+  const KEY = 'drill-training-v1';
+  const $ = id => document.getElementById(id);
+
+  let cfg = structuredClone(DEFAULTS);
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+  // Moves saved by an older version have no role: guess it.
+  cfg.moves.forEach(m => {
+    if (m.role) return;
+    const say = (m.say || '').trim().toLowerCase();
+    const known = DEFAULT_MOVES.find(d => d.say === say);
+    m.role = known ? known.role : /^\d+$/.test(say) ? (say % 2 ? 'L' : 'R') : 'def';
+  });
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} };
+
+  // ---------- settings UI ----------
+  const fmt = {
+    minLen: v => v, maxLen: v => v,
+    perMove: v => v.toFixed(1) + ' s', pause: v => v.toFixed(1) + ' s',
+    roundMin: v => v + ' min', restSec: v => v + ' s', rounds: v => v,
+    rate: v => v.toFixed(1) + '×',
+  };
+  function paint() { for (const k in fmt) { $(k).value = cfg[k]; $(k + 'Out').textContent = fmt[k](cfg[k]); } }
+  for (const k in fmt) {
+    $(k).addEventListener('input', () => {
+      cfg[k] = Number($(k).value);
+      if (k === 'minLen' && cfg.maxLen < cfg.minLen) cfg.maxLen = cfg.minLen;
+      if (k === 'maxLen' && cfg.minLen > cfg.maxLen) cfg.minLen = cfg.maxLen;
+      paint(); save();
+    });
+  }
+  paint();
+
+  function renderMoves() {
+    const box = $('moves');
+    box.textContent = '';
+    cfg.moves.forEach((m, i) => {
+      const row = document.createElement('div');
+      row.className = 'move';
+      const on = Object.assign(document.createElement('input'), { type: 'checkbox', checked: m.on });
+      on.setAttribute('aria-label', 'Include ' + (m.desc || m.say));
+      on.onchange = () => { m.on = on.checked; save(); };
+      const say = Object.assign(document.createElement('input'), { type: 'text', className: 'say', value: m.say, placeholder: 'says' });
+      say.setAttribute('aria-label', 'Spoken word');
+      say.oninput = () => { m.say = say.value; save(); };
+      const desc = Object.assign(document.createElement('input'), { type: 'text', className: 'desc', value: m.desc, placeholder: 'note' });
+      desc.setAttribute('aria-label', 'Note');
+      desc.oninput = () => { m.desc = desc.value; save(); };
+      const role = document.createElement('select');
+      role.className = 'role';
+      role.setAttribute('aria-label', 'Kind of move');
+      ROLES.forEach(([v, t]) => role.append(new Option(t, v)));
+      role.value = m.role;
+      role.onchange = () => { m.role = role.value; save(); };
+      const del = Object.assign(document.createElement('button'), { textContent: '✕' });
+      del.setAttribute('aria-label', 'Remove move');
+      del.onclick = () => { cfg.moves.splice(i, 1); save(); renderMoves(); };
+      row.append(on, say, desc, role, del);
+      box.append(row);
+    });
+  }
+  renderMoves();
+  $('addMove').onclick = () => { cfg.moves.push({ say: '', desc: '', role: 'L', on: true }); save(); renderMoves(); };
+  $('resetMoves').onclick = () => { cfg.moves = structuredClone(DEFAULT_MOVES); save(); renderMoves(); };
+
+  // ---------- voice ----------
+  const synth = window.speechSynthesis;
+  let voices = [];
+  function loadVoices() {
+    if (!synth) return;
+    // English only, whatever the phone's language is.
+    voices = synth.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang));
+    const sel = $('voice');
+    sel.textContent = '';
+    sel.append(new Option('Default English', ''));
+    [...voices].sort((a, b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name))
+      .forEach(v => sel.append(new Option(`${v.name} (${v.lang})`, v.voiceURI)));
+    sel.value = cfg.voice;
+    if (sel.selectedIndex < 0) sel.value = '';
+  }
+  if (synth) { loadVoices(); synth.addEventListener?.('voiceschanged', loadVoices); }
+  $('voice').onchange = () => { cfg.voice = $('voice').value; save(); };
+
+  // lastUtterance keeps a reference so Chrome does not drop its end event.
+  let speakToken = 0, lastUtterance = null;
+  function speak(text, done) {
+    const token = ++speakToken;
+    let finished = false;
+    const finish = () => { if (!finished && token === speakToken) { finished = true; done && done(); } };
+    if (!synth) { setTimeout(finish, 600); return; }
+    // Cancelling right before speaking can swallow the new utterance on Android.
+    if (synth.speaking || synth.pending) synth.cancel();
+    const u = lastUtterance = new SpeechSynthesisUtterance(text);
+    const v = voices.find(v => v.voiceURI === cfg.voice) || voices[0];
+    u.lang = 'en-US';
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = cfg.rate;
+    u.onend = u.onerror = finish;
+    // Some mobile browsers never fire onend: fall back to an estimate.
+    setTimeout(finish, 1500 + text.length * 250 / cfg.rate);
+    synth.speak(u);
+  }
+  $('test').onclick = () => { if (!running) speak(spoken(makeCombo())); };
+
+  // ---------- bell ----------
+  let audio;
+  function bell(times = 1) {
+    try {
+      audio ||= new (window.AudioContext || window.webkitAudioContext)();
+      audio.resume();
+      for (let i = 0; i < times; i++) {
+        const t = audio.currentTime + i * 0.35;
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = 'triangle'; o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.5, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        o.connect(g).connect(audio.destination);
+        o.start(t); o.stop(t + 0.32);
+      }
+    } catch {}
+  }
+
+  // ---------- combos ----------
+  // Returns [{ say, role, dir }]; dir is the side of a slip or roll ('L' / 'R').
+  function makeCombo() {
+    const all = cfg.moves.filter(m => m.on && m.say.trim());
+    if (!all.length) return [];
+    const punches = all.filter(isPunch);
+    // Defensive moves never open or close a combo.
+    const edge = punches.length ? punches : all;
+    const n = cfg.minLen + Math.floor(Math.random() * (cfg.maxLen - cfg.minLen + 1));
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const prev = out[i - 1];
+      let pool;
+      if (prev && prev.role === 'slip' && prev.dir) {
+        // A slip or roll loads one side: the next punch comes from that side.
+        pool = punches.filter(m => m.role === prev.dir);
+      } else {
+        pool = (i === 0 || i === n - 1) ? edge : all;
+        // A slip or roll needs a punch just before it to give it a side.
+        pool = pool.filter(m => m.role !== 'slip' || (prev && isPunch(prev)));
+      }
+      if (!pool.length) pool = all;
+      const fresh = pool.filter(m => !prev || m.say.trim() !== prev.say);
+      if (fresh.length) pool = fresh;
+      const m = pool[Math.floor(Math.random() * pool.length)];
+      out.push({
+        say: m.say.trim(), role: m.role,
+        dir: m.role === 'slip' && prev && isPunch(prev) ? prev.role : '',
+      });
+    }
+    return out;
+  }
+  const spoken = parts => parts.map(p => p.say).join(', ');
+  function showCombo(parts) {
+    const el = $('combo');
+    el.className = 'combo';
+    el.textContent = '';
+    parts.forEach(p => {
+      const s = document.createElement('span');
+      s.textContent = p.say;
+      if (!/^\d+$/.test(p.say)) s.className = 'word';
+      if (p.dir) {
+        const d = document.createElement('span');
+        d.className = 'dir';
+        d.textContent = p.dir === 'L' ? '←' : '→';
+        s.append(d);
+      }
+      el.append(s);
+    });
+  }
+  function showText(t) { const el = $('combo'); el.className = 'combo idle'; el.textContent = t; }
+
+  // ---------- session ----------
+  let running = false, phase = 'idle', round = 0, phaseEnd = 0, tick = 0, comboTimer = 0, wake = null;
+
+  const clock = ms => {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  };
+
+  function nextCombo() {
+    if (!running || phase !== 'work') return;
+    const parts = makeCombo();
+    if (!parts.length) {
+      showText('Tick at least one move below.');
+      comboTimer = setTimeout(nextCombo, 1000);
+      return;
+    }
+    showCombo(parts);
+    // Commas give a clean, even rhythm between calls.
+    speak(spoken(parts), () => {
+      if (!running || phase !== 'work') return;
+      comboTimer = setTimeout(nextCombo, (parts.length * cfg.perMove + cfg.pause) * 1000);
+    });
+  }
+
+  function startRound() {
+    phase = 'work'; round++;
+    phaseEnd = Date.now() + cfg.roundMin * 60000;
+    $('stage').classList.remove('rest');
+    $('roundLabel').textContent = `Round ${round} / ${cfg.rounds}`;
+    bell(1);
+    // Drop any call still pending from the previous round (rest set to 0).
+    clearTimeout(comboTimer); speakToken++;
+    comboTimer = setTimeout(nextCombo, 1200);
+  }
+  function startRest() {
+    phase = 'rest';
+    phaseEnd = Date.now() + cfg.restSec * 1000;
+    clearTimeout(comboTimer); speakToken++; synth?.cancel();
+    $('stage').classList.add('rest');
+    $('roundLabel').textContent = 'Rest';
+    showText('Rest');
+    bell(2);
+  }
+  function loop() {
+    if (!running) return;
+    const left = phaseEnd - Date.now();
+    $('clock').textContent = clock(left);
+    if (left > 0) return;
+    if (phase === 'work') {
+      if (round >= cfg.rounds) { stop(true); return; }
+      cfg.restSec > 0 ? startRest() : startRound();
+    } else startRound();
+  }
+
+  function start() {
+    running = true; round = 0;
+    $('start').textContent = 'Stop'; $('start').classList.add('running');
+    showText('Get ready…');
+    // Unlock speech on mobile: must be triggered from the tap itself.
+    if (synth) { synth.cancel(); synth.speak(new SpeechSynthesisUtterance(' ')); }
+    startRound();
+    tick = setInterval(loop, 200);
+    loop();
+    keepAwake();
+  }
+  // Not awaited by start(): sound must begin inside the tap, and a quick
+  // second tap on Stop must not race with it.
+  async function keepAwake() {
+    try {
+      const lock = await navigator.wakeLock?.request('screen');
+      if (!lock) return;
+      if (running) { wake?.release?.().catch(() => {}); wake = lock; }
+      else lock.release().catch(() => {});
+    } catch {}
+  }
+  function stop(done) {
+    running = false; phase = 'idle';
+    clearInterval(tick); clearTimeout(comboTimer);
+    speakToken++; synth?.cancel();
+    wake?.release?.().catch(() => {}); wake = null;
+    $('stage').classList.remove('rest');
+    $('start').textContent = 'Start'; $('start').classList.remove('running');
+    $('roundLabel').textContent = done ? 'Done' : 'Ready';
+    $('clock').textContent = '0:00';
+    showText(done ? 'Good work.' : 'Press start, listen, throw.');
+    if (done) bell(3);
+  }
+  $('start').onclick = () => (running ? stop(false) : start());
+
+  // The wake lock is dropped when the tab is hidden; take it back on return.
+  document.addEventListener('visibilitychange', () => {
+    if (running && document.visibilityState === 'visible') keepAwake();
+  });
+})();
+</script>
+</body>
+</html>
